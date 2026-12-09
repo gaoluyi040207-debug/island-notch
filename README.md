@@ -14,6 +14,10 @@ questions and review plans without switching to the terminal.
 
 Built with Swift and SwiftUI. No third-party dependencies.
 
+<p align="center">
+  <img src="docs/images/approval.png" width="680" alt="Island's Agents section showing a pending Edit approval with Deny, Allow Once and Bypass buttons above two other Claude Code sessions">
+</p>
+
 > Island is an independent project. It is not affiliated with or endorsed by Anthropic, OpenAI, or the
 > makers of any other notch app. See [Acknowledgements](#acknowledgements).
 
@@ -34,6 +38,18 @@ Built with Swift and SwiftUI. No third-party dependencies.
 - [License](#license)
 
 ## Features
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/images/agents.png" alt="Agents section with three live sessions, their tasks and context rings"><br><sub><b>Agents</b>: live sessions, tasks and context usage</sub></td>
+    <td width="50%"><img src="docs/images/system.png" alt="System section with processor, graphics, memory and fan gauges and fan control"><br><sub><b>System</b>: plain-language performance and fan control</sub></td>
+  </tr>
+  <tr>
+    <td colspan="2"><img src="docs/images/nook.png" alt="Nook section with now playing, volume and battery tiles, a Pomodoro timer and to-dos"><br><sub><b>Nook</b>: media, volume, battery, focus timer and to-dos</sub></td>
+  </tr>
+</table>
+
+<sub>Screenshots use the sample data from <code>scripts/demo.sh</code>.</sub>
 
 | Section | What it does |
 |---|---|
