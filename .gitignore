@@ -1,0 +1,42 @@
+# macOS
+.DS_Store
+.AppleDouble
+.LSOverride
+._*
+Icon?
+
+# Swift Package Manager / Xcode
+.build/
+.swiftpm/
+/Packages/
+DerivedData/
+*.xcodeproj/xcuserdata/
+*.xcworkspace/xcuserdata/
+xcuserdata/
+*.xcscmblueprint
+Package.resolved.orig
+
+# Build output and local screenshots (scripts/build-app.sh, scripts/snap.sh)
+/build/
+*.app
+*.dSYM/
+*.dSYM.zip
+
+# Secrets and local config — never commit these
+.env
+.env.*
+*.pem
+*.p12
+*.p8
+*.key
+*.mobileprovision
+*.provisionprofile
+
+# Editors
+.vscode/
+.idea/
+*.swp
+*~
+
+# Claude Code local settings
+.claude/settings.local.json
