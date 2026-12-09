@@ -146,6 +146,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 }
 
+IslandCLI.runIfRequested() // headless setup commands exit here; see CLI.swift
+
 let app = NSApplication.shared
 let delegate = AppDelegate()
 app.delegate = delegate
