@@ -77,30 +77,72 @@ style automatically. On a Force Touch trackpad, controls give haptic feedback.
 
 ## Install
 
-There are no prebuilt releases yet. Build from source:
+### Option 1: Ask your AI agent (easiest)
+
+Paste this into Claude Code, Codex, Cursor or any coding agent that can run terminal commands:
+
+```text
+Install the Island notch app on my Mac from https://github.com/gaoluyi040207-debug/island-notch
+Clone it to ~/Developer and follow docs/AI_INSTALL.md in that repo step by step.
+Tell me before you change any settings file, and finish by showing me the status check.
+```
+
+The agent checks your Mac, builds and installs Island, connects it to Claude Code and Codex, and confirms
+that everything works. Its instructions are in [docs/AI_INSTALL.md](docs/AI_INSTALL.md), so you can read
+exactly what it will do first.
+
+### Option 2: One command
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/gaoluyi040207-debug/island-notch/main/scripts/install.sh | bash
+```
+
+Or from a clone:
 
 ```bash
 git clone https://github.com/gaoluyi040207-debug/island-notch.git
 cd island-notch
-./scripts/build-app.sh
-open ~/Applications/Island.app
+./scripts/install.sh
 ```
 
-`build-app.sh` builds a universal release binary and signs it with your Apple Development certificate
-if you have one (ad hoc otherwise). It then installs `Island.app` to `~/Applications`. To override the
-signing identity, set `SIGN_ID="..."`. To install somewhere else, set `INSTALL_DIR=...`.
+[`install.sh`](scripts/install.sh) does five things:
 
-To compile without packaging the app:
+1. Checks that you have macOS 14+ and Swift.
+2. Builds Island from source.
+3. Installs it to `~/Applications`.
+4. Adds its hooks for Claude Code (and Codex, if installed).
+5. Starts it.
+
+Run it again at any time to update. To skip the hooks, pass `--no-hooks`. To skip starting the app,
+pass `--no-launch`. If Swift is missing, the installer tells you to run `xcode-select --install`.
+
+> Avoid cloning into an iCloud-synced folder (such as `~/Documents` with iCloud Drive). iCloud creates
+> duplicate files that break the build.
+
+<details>
+<summary>Manual build</summary>
 
 ```bash
-swift build
+./scripts/build-app.sh            # build, sign and install ~/Applications/Island.app
+open ~/Applications/Island.app
+swift build                       # or just compile
 ```
+
+`build-app.sh` signs with your Apple Development certificate if you have one (ad hoc otherwise). To use a
+different identity, set `SIGN_ID="..."`. To install elsewhere, set `INSTALL_DIR=...`.
+</details>
 
 ## Connect your agents
 
-Open **Settings → Integrations → Install**. Island adds its hooks to `~/.claude/settings.json` and saves a
-timestamped backup first. Only Island's own entries are changed, and if the file can't be parsed Island
-leaves it alone. Restart any running Claude Code sessions afterwards. If Codex is installed, it appears on the same screen.
+The installer does this for you. To do it yourself, use **Settings → Integrations → Install**, or run:
+
+```bash
+~/Applications/Island.app/Contents/MacOS/Island --install-hooks    # or --uninstall-hooks, --hooks-status
+```
+
+Island adds its hooks to `~/.claude/settings.json` (and to `~/.codex/hooks.json` if Codex is installed). It
+saves a timestamped backup first, changes only its own entries, and leaves a file alone if it can't parse
+it. Restart any running Claude Code or Codex sessions afterwards.
 
 > **Note:** if another app has also registered a `PermissionRequest` hook, both apps receive every approval
 > and whichever answers first wins. Run one at a time.
@@ -164,6 +206,7 @@ events, agent transcripts and system stats. Its own state lives in `~/.island-re
 
 ## Documentation
 
+- [AI install guide](docs/AI_INSTALL.md): step-by-step setup instructions for coding agents
 - [Architecture](docs/ARCHITECTURE.md): how the app, the hook bridge and the fan helper fit together
 - [Development guide](docs/DEVELOPMENT.md): building, debugging and testing states
 - [User research](docs/research/user-research.md): evidence-backed priorities from similar tools' issue trackers
