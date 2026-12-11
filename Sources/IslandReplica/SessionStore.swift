@@ -311,14 +311,14 @@ final class SessionStore: ObservableObject {
         let e = env.env
         if let v = e["TERM_PROGRAM"] { s.terminal.termProgram = v }
         if let v = e["__CFBundleIdentifier"] { s.terminal.bundleId = v }
-        if let v = e["ITERM_SESSION_ID"] { s.terminal.itermSessionId = v }
+        if let v = e["ITERM_SESSION_ID"], TerminalJumper.isValidITermEnvValue(v) { s.terminal.itermSessionId = v }
         if let v = e["TERM_SESSION_ID"] { s.terminal.termSessionId = v }
         if let v = e["TMUX_PANE"] { s.terminal.tmuxPane = v }
         if let v = e["TMUX"], let sock = v.split(separator: ",").first { s.terminal.tmuxSocket = String(sock) }
         if let v = e["KITTY_WINDOW_ID"] { s.terminal.kittyWindowId = v }
         if let v = e["KITTY_LISTEN_ON"] { s.terminal.kittyListenOn = v }
         if let v = e["WEZTERM_PANE"] { s.terminal.weztermPane = v }
-        if let t = env.tty { s.terminal.tty = t }
+        if let t = env.tty, TerminalJumper.isValidTTY(t) { s.terminal.tty = t }
     }
 
     private func parseQuestion(_ q: JSONValue) -> QuestionSpec {

@@ -1,4 +1,5 @@
 import AppKit
+import CryptoKit
 import Foundation
 import IslandShared
 
@@ -120,8 +121,17 @@ final class FanControl: ObservableObject {
     // MARK: install
 
     /// Copies the helper into /Library and starts it. macOS shows its own password prompt.
+    ///
+    /// The root script never runs a user-writable file: its text goes inline into the AppleScript
+    /// call. The helper bytes are hashed here, before the prompt, and root checks that hash (and the
+    /// code signature) on its own private copy before installing it, so swapping the bundled helper
+    /// while the prompt is open aborts the install.
+    /// Residual risk: same-user code that can rewrite Island.app itself before the user clicks is out
+    /// of scope here; a Developer-ID-signed SMAppService daemon is the full fix.
     func installHelper() {
         guard let source = Self.bundledHelper else { problem = "The fan helper is missing from Island.app. Rebuild the app."; return }
+        guard let bytes = try? Data(contentsOf: source) else { problem = "Island couldn't read its fan helper. Rebuild the app."; return }
+        let hash = SHA256.hash(data: bytes).map { String(format: "%02x", $0) }.joined()
         helper = .installing
         problem = nil
         let uid = getuid()
@@ -135,19 +145,28 @@ final class FanControl: ObservableObject {
           <key>KeepAlive</key><true/>
           <key>StandardErrorPath</key><string>/var/log/\(FanHelper.label).log</string>
         </dict></plist>
+
         """
+        let dir = (FanHelper.installedBinary as NSString).deletingLastPathComponent
+        // Root stages the helper in a directory only root can write (mktemp -d makes it 0700), checks
+        // the copy, and only then moves it into place. Any failed check exits before anything changes.
         let script = """
         set -e
+        /bin/mkdir -p \(Self.q(dir))
+        STAGE=$(/usr/bin/mktemp -d \(Self.q(dir + "/.island-fan-stage.XXXXXX")))
+        trap '/bin/rm -rf "$STAGE"' EXIT
+        /bin/cp \(Self.q(source.path)) "$STAGE/helper"
+        SUM=$(/usr/bin/shasum -a 256 "$STAGE/helper" | /usr/bin/cut -d ' ' -f 1)
+        if [ "$SUM" != \(Self.q(hash)) ]; then echo 'The fan helper changed after Island checked it. Nothing was installed.' >&2; exit 1; fi
+        if ! /usr/bin/codesign --verify "$STAGE/helper"; then echo 'The fan helper failed its code signature check. Nothing was installed.' >&2; exit 1; fi
+        /usr/sbin/chown root:wheel "$STAGE/helper"
+        /bin/chmod 755 "$STAGE/helper"
+        /usr/bin/printf '%s' \(Self.q(plist)) > "$STAGE/plist"
+        /usr/sbin/chown root:wheel "$STAGE/plist"
+        /bin/chmod 644 "$STAGE/plist"
         /bin/launchctl bootout system/\(FanHelper.label) 2>/dev/null || true
-        /bin/mkdir -p /Library/PrivilegedHelperTools
-        /bin/cp \(Self.q(source.path)) \(Self.q(FanHelper.installedBinary))
-        /usr/sbin/chown root:wheel \(Self.q(FanHelper.installedBinary))
-        /bin/chmod 755 \(Self.q(FanHelper.installedBinary))
-        /bin/cat > \(Self.q(FanHelper.plist)) <<'PLIST'
-        \(plist)
-        PLIST
-        /usr/sbin/chown root:wheel \(Self.q(FanHelper.plist))
-        /bin/chmod 644 \(Self.q(FanHelper.plist))
+        /bin/mv -f "$STAGE/helper" \(Self.q(FanHelper.installedBinary))
+        /bin/mv -f "$STAGE/plist" \(Self.q(FanHelper.plist))
         /bin/launchctl bootstrap system \(Self.q(FanHelper.plist))
         """
         runPrivileged(script) { [weak self] ok, message in
@@ -172,15 +191,15 @@ final class FanControl: ObservableObject {
         }
     }
 
+    /// Runs `script` as root with /bin/sh. The script text is embedded in the AppleScript source
+    /// itself (no temp file), so no same-user process can change what root runs. `env -i` drops the
+    /// app's environment so variables such as PERL5OPT (shasum is Perl) can't inject code as root.
     private func runPrivileged(_ script: String, done: @escaping (Bool, String?) -> Void) {
-        let file = FileManager.default.temporaryDirectory.appendingPathComponent("island-fan-\(UUID().uuidString).sh")
-        do { try script.write(to: file, atomically: true, encoding: .utf8) } catch { done(false, error.localizedDescription); return }
-        let shell = "/bin/sh \(Self.q(file.path))"
-        let source = "do shell script \"\(shell.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\""))\" with administrator privileges"
+        let shell = "/usr/bin/env -i PATH=/usr/bin:/bin:/usr/sbin:/sbin /bin/sh -c " + Self.q(script)
+        let source = "do shell script \"" + Self.appleScriptEscaped(shell) + "\" with administrator privileges"
         DispatchQueue.global(qos: .userInitiated).async {
             var err: NSDictionary?
             NSAppleScript(source: source)?.executeAndReturnError(&err)
-            try? FileManager.default.removeItem(at: file)
             DispatchQueue.main.async {
                 if let err {
                     let code = err[NSAppleScript.errorNumber] as? Int
@@ -191,6 +210,15 @@ final class FanControl: ObservableObject {
                 }
             }
         }
+    }
+
+    /// Escapes text for an AppleScript string literal: backslash and double quote, and line breaks
+    /// as `\n` / `\r` so the literal stays on one source line.
+    private static func appleScriptEscaped(_ s: String) -> String {
+        s.replacingOccurrences(of: "\\", with: "\\\\")
+            .replacingOccurrences(of: "\"", with: "\\\"")
+            .replacingOccurrences(of: "\n", with: "\\n")
+            .replacingOccurrences(of: "\r", with: "\\r")
     }
 
     private static func q(_ s: String) -> String { "'" + s.replacingOccurrences(of: "'", with: "'\\''") + "'" }

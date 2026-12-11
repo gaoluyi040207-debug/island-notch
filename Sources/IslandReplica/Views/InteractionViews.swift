@@ -109,32 +109,45 @@ struct ToolPreview: View {
         case "Edit", "MultiEdit", "Write", "NotebookEdit":
             DiffPreview(diff: FileDiff.make(tool: tool, input: input, cwd: cwd))
         case "apply_patch":
-            InsetBox {
-                Text(input["command"]?.string ?? input.string ?? "")
-                    .font(Theme.mono(11.5)).foregroundStyle(Theme.primaryText)
-                    .textSelection(.enabled)
-                    .padding(10)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+            let patch = input["command"]?.string ?? input.string ?? ""
+            VStack(alignment: .leading, spacing: 5) {
+                LongInputWarning(text: patch, label: "patch")
+                InsetBox {
+                    Text(patch)
+                        .font(Theme.mono(11.5)).foregroundStyle(Theme.primaryText)
+                        .textSelection(.enabled)
+                        .padding(10)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
             }
         case "Bash":
-            InsetBox {
-                VStack(alignment: .leading, spacing: 5) {
-                    if let d = input["description"]?.string {
-                        Text(d).font(.system(size: 11.5)).foregroundStyle(Theme.tertiaryText)
+            let command = input["command"]?.string ?? input["command"]?.array?.compactMap(\.string).joined(separator: " ") ?? ""
+            VStack(alignment: .leading, spacing: 5) {
+                LongInputWarning(text: command, label: "command")
+                InsetBox {
+                    VStack(alignment: .leading, spacing: 5) {
+                        if let d = input["description"]?.string {
+                            Text(d).font(.system(size: 11.5)).foregroundStyle(Theme.tertiaryText)
+                        }
+                        (Text("$ ").foregroundColor(Theme.idle) + Text(command))
+                            .font(Theme.mono(12)).foregroundStyle(Theme.primaryText)
+                            .textSelection(.enabled)
                     }
-                    (Text("$ ").foregroundColor(Theme.idle) + Text(input["command"]?.string ?? input["command"]?.array?.compactMap(\.string).joined(separator: " ") ?? ""))
-                        .font(Theme.mono(12)).foregroundStyle(Theme.primaryText)
-                        .textSelection(.enabled)
+                    .padding(10)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                .padding(10)
-                .frame(maxWidth: .infinity, alignment: .leading)
             }
         default:
+            let entries = (input.object ?? [:]).sorted(by: { $0.key < $1.key })
             InsetBox {
                 VStack(alignment: .leading, spacing: 3) {
-                    ForEach((input.object ?? [:]).sorted(by: { $0.key < $1.key }).prefix(8), id: \.key) { k, v in
+                    ForEach(entries.prefix(8), id: \.key) { k, v in
                         (Text(k + ": ").foregroundColor(Theme.tertiaryText) + Text(v.string ?? v.jsonString).foregroundColor(Theme.primaryText))
-                            .font(Theme.mono(11.5)).lineLimit(3)
+                            .font(Theme.mono(11.5))
+                    }
+                    if entries.count > 8 {
+                        Text("+\(entries.count - 8) more fields (not shown)")
+                            .font(.system(size: 11, weight: .semibold)).foregroundStyle(Theme.alert)
                     }
                 }
                 .padding(10)
@@ -144,10 +157,26 @@ struct ToolPreview: View {
     }
 }
 
+/// Warns when a tool input is long enough that part of it may be scrolled out of view.
+struct LongInputWarning: View {
+    let text: String
+    let label: String
+
+    var body: some View {
+        let lines = text.components(separatedBy: "\n")
+        let longLine = lines.contains { $0.count > 300 }
+        if lines.count > 6 || longLine || text.count > 1500 {
+            Text("\u{26A0}\u{FE0E} Long \(label): \(lines.count) lines, \(text.count) characters. Scroll to read all of it.")
+                .font(.system(size: 11, weight: .semibold)).foregroundStyle(Theme.alert)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+}
+
 struct InsetBox<Content: View>: View {
     @ViewBuilder var content: Content
     var body: some View {
-        ScrollView(.vertical, showsIndicators: false) { content }
+        ScrollView(.vertical, showsIndicators: true) { content }
             .frame(maxHeight: 170)
             .fixedSize(horizontal: false, vertical: true)
             .background(InsetFill())

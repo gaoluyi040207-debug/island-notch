@@ -142,7 +142,14 @@ for sig in [SIGTERM, SIGINT, SIGHUP] {
     signalSources.append(src)
 }
 
-// A previous run that died (crash, kill -9) may have left lid-close sleep off.
+// A client that closes its end before a reply (Island's send times out after 12 s; taking manual
+// control can take longer) must not kill the helper with SIGPIPE and leave the fans pinned.
+signal(SIGPIPE, SIG_IGN)
+
+// A previous run that died (crash, kill -9) may have left the fans in manual mode (with Ftst set on
+// M3/M4) and lid-close sleep off. usedFtst is false after a restart, so clear everything outright.
+for i in 0..<fanCount { _ = smc_write_number(smc, modeKey(i), 0) }
+if smcRead("Ftst") != nil { _ = smc_write_number(smc, "Ftst", 0) }
 releaseLid()
 
 // MARK: socket
@@ -173,8 +180,11 @@ func dropClient() {
 }
 
 func reply(_ s: String) {
+    guard client >= 0 else { return }
     let out = Array((s + "\n").utf8)
-    _ = out.withUnsafeBytes { write(client, $0.baseAddress, $0.count) }
+    let n = out.withUnsafeBytes { write(client, $0.baseAddress, $0.count) }
+    // The client went away (or stopped reading): treat it as a disconnect and give the fans back.
+    if n != out.count { dropClient() }
 }
 
 DispatchQueue.global().async {
@@ -190,6 +200,8 @@ DispatchQueue.global().async {
                 if c >= 0, getpeereid(c, &uid, &gid) == 0, uid == allowedUID || uid == 0 {
                     // One Island at a time; a new connection replaces the old one.
                     if client >= 0 { dropClient() }
+                    var one: Int32 = 1
+                    setsockopt(c, SOL_SOCKET, SO_NOSIGPIPE, &one, socklen_t(MemoryLayout<Int32>.size))
                     client = c
                 } else if c >= 0 { close(c) }
             }
