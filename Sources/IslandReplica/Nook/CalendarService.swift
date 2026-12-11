@@ -92,7 +92,10 @@ final class CalendarService: ObservableObject {
     /// Meeting link from the event's URL, location or notes (Zoom, Meet, Teams, Webex…).
     private static func meetingURL(_ e: EKEvent) -> URL? {
         let hosts = ["zoom.us", "meet.google.com", "teams.microsoft.com", "teams.live.com", "webex.com", "whereby.com", "facetime.apple.com"]
-        func match(_ url: URL) -> Bool { hosts.contains { url.host?.hasSuffix($0) == true } }
+        func match(_ url: URL) -> Bool {
+            guard url.scheme?.lowercased() == "https", let host = url.host?.lowercased() else { return false }
+            return hosts.contains { host == $0 || host.hasSuffix("." + $0) }
+        }
         if let u = e.url, match(u) { return u }
         let text = [e.location, e.notes].compactMap { $0 }.joined(separator: " ")
         guard !text.isEmpty, let detector = try? NSDataDetector(types: NSTextCheckingResult.CheckingType.link.rawValue) else { return nil }

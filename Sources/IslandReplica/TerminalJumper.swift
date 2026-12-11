@@ -19,6 +19,26 @@ enum TerminalJumper {
         }
     }
 
+    /// tty must look like `/dev/ttysNNN`. Values are interpolated into AppleScript, so reject anything else.
+    static func isValidTTY(_ tty: String) -> Bool {
+        let prefix = "/dev/ttys"
+        guard tty.hasPrefix(prefix) else { return false }
+        let digits = tty.utf8.dropFirst(prefix.utf8.count)
+        return (1...4).contains(digits.count) && digits.allSatisfy { $0 >= 0x30 && $0 <= 0x39 }
+    }
+
+    /// iTerm2 session id (the part after the last ':' of `ITERM_SESSION_ID`): 1-64 hex digits or dashes.
+    static func isValidITermSessionId(_ id: String) -> Bool {
+        guard (1...64).contains(id.utf8.count) else { return false }
+        return id.utf8.allSatisfy { ($0 >= 0x30 && $0 <= 0x39) || ($0 >= 0x41 && $0 <= 0x46) || ($0 >= 0x61 && $0 <= 0x66) || $0 == 0x2D }
+    }
+
+    /// Validates the full `ITERM_SESSION_ID` value (`w0t0p0:GUID`) by its session-id part.
+    static func isValidITermEnvValue(_ v: String) -> Bool {
+        guard let last = v.split(separator: ":", omittingEmptySubsequences: false).last else { return false }
+        return isValidITermSessionId(String(last))
+    }
+
     /// IDEs that focus the window already showing a folder when asked to open it.
     static let folderFocusingIDEs: Set<String> = [
         "com.microsoft.VSCode", "com.microsoft.VSCodeInsiders", "com.vscodium",
@@ -76,6 +96,7 @@ enum TerminalJumper {
               let bundle = bundleIdentifier(for: s.terminal), bundle == front else { return false }
         if s.terminal.tmuxPane != nil { return false } // the visible tmux window may be another one
         if bundle == "com.apple.Terminal", let tty = s.terminal.tty {
+            guard isValidTTY(tty) else { return false }
             return runAppleScript("""
             tell application "Terminal"
                 if (count of windows) is 0 then return "no"
@@ -84,7 +105,8 @@ enum TerminalJumper {
             return "no"
             """)
         }
-        if bundle == "com.googlecode.iterm2", let sid = s.terminal.itermSessionId?.split(separator: ":").last {
+        if bundle == "com.googlecode.iterm2", let sid = s.terminal.itermSessionId?.split(separator: ":").last.map(String.init) {
+            guard isValidITermSessionId(sid) else { return false }
             return runAppleScript("""
             tell application "iTerm2"
                 if current window is missing value then return "no"
@@ -99,7 +121,8 @@ enum TerminalJumper {
     // MARK: hosts
 
     private static func focusTerminalApp(tty: String) -> Bool {
-        runAppleScript("""
+        guard isValidTTY(tty) else { return false }
+        return runAppleScript("""
         tell application "Terminal"
             repeat with w in windows
                 repeat with t in tabs of w
@@ -118,6 +141,8 @@ enum TerminalJumper {
     /// Matches by iTerm2 session id when known, else by tty (needed for tmux, where the
     /// session id inside tmux is the client's, not the pane's).
     private static func focusITerm(sessionId: String?, tty: String?) -> Bool {
+        if let sessionId, !isValidITermSessionId(sessionId) { return false }
+        if let tty, !isValidTTY(tty) { return false }
         let test: String
         if let sessionId { test = "unique id of s is \"\(sessionId)\"" } else if let tty { test = "tty of s is \"\(tty)\"" } else { return false }
         return runAppleScript("""
